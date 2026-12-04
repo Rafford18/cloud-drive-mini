@@ -1,0 +1,23 @@
+services:
+  web-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cloud-drive-web
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - PORT=8080
+    # Uses GCE VM IAM Service Account metadata server (ADC) automatically.
+    # For local dev outside GCE, run: gcloud auth application-default login
+    # and mount ~/.config/gcloud if needed.
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cloud Drive Mini — GCP Storage &amp; MongoDB Atlas</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #273549;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-hover: #0ea5e9;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--text);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .dot.ok { background: var(--success); }
+    .dot.degraded { background: var(--warning); }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+    }
+
+    .stat-card .label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    .stat-card .value {
+      font-size: 1.5rem;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    .upload-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+
+    .upload-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 12px;
+      margin-top: 14px;
+      align-items: end;
+    }
+
+    @media (max-width: 700px) {
+      .upload-controls { grid-template-columns: 1fr; }
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 28px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .dropzone p { color: var(--muted); font-size: 0.92rem; }
+    .dropzone strong { color: var(--primary); }
+
+    .field label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+
+    button {
+      padding: 10px 18px;
+      border-radius: 8px;
+      border: none;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: opacity 0.15s, background 0.15s;
+    }
+
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #0f172a;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+
+    .btn-ghost {
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 6px 10px;
+      font-size: 0.8rem;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+    }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.28); }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .toolbar input { flex: 1; min-width: 220px; }
+    .toolbar select { width: 170px; }
+
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      padding: 12px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.35);
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .cat-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      background: var(--surface-2);
+      color: var(--primary);
+      text-transform: capitalize;
+    }
+
+    .actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 36px 16px;
+      color: var(--muted);
+    }
+
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      display: none;
+      z-index: 50;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>Cloud Drive Mini</h1>
+        <p>Google Cloud Storage + MongoDB Atlas &bull; BigQuery Data Warehouse Ready</p>
+      </div>
+      <div class="badges">
+        <span class="badge"><span id="healthDot" class="dot"></span> <span id="healthText">Checking...</span></span>
+        <span class="badge">VM: <strong id="instanceName">-</strong></span>
+        <span class="badge">Bucket: <strong id="bucketName">minidrive-yehezkiel-2026</strong></span>
+      </div>
+    </header>
+
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="label">Total Files</div>
+        <div class="value" id="statFiles">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Storage Used</div>
+        <div class="value" id="statBytes">0 B</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Total Downloads</div>
+        <div class="value" id="statDownloads">0</div>
+      </div>
+    </section>
+
+    <section class="upload-card">
+      <div class="dropzone" id="dropzone">
+        <input type="file" id="fileInput" hidden />
+        <p id="dropLabel">Drag &amp; drop a file here, or <strong>click to browse</strong></p>
+      </div>
+      <div class="upload-controls">
+        <div class="field">
+          <label for="folderInput">Folder</label>
+          <input type="text" id="folderInput" value="documents" placeholder="e.g. documents, backups" />
+        </div>
+        <div class="field">
+          <label for="ownerInput">Owner ID</label>
+          <input type="text" id="ownerInput" value="yehezkiel" placeholder="e.g. yehezkiel" />
+        </div>
+        <button class="btn-primary" id="uploadBtn" disabled>Upload to GCS</button>
+      </div>
+    </section>
+
+    <section>
+      <div class="toolbar">
+        <input type="search" id="searchInput" placeholder="Search files by name..." />
+        <select id="categoryFilter">
+          <option value="all">All Categories</option>
+          <option value="document">Document</option>
+          <option value="image">Image</option>
+          <option value="video">Video</option>
+          <option value="audio">Audio</option>
+          <option value="archive">Archive</option>
+          <option value="other">Other</option>
+        </select>
+        <button class="btn-ghost" id="refreshBtn">Refresh</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>File Name</th>
+              <th>Folder</th>
+              <th>Category</th>
+              <th>Size</th>
+              <th>Owner</th>
+              <th>Downloads</th>
+              <th>Uploaded</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="filesBody">
+            <tr><td colspan="8" class="empty">Loading files...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const dropLabel = document.getElementById('dropLabel');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const folderInput = document.getElementById('folderInput');
+    const ownerInput = document.getElementById('ownerInput');
+    const searchInput = document.getElementById('searchInput');
+    const categoryFilter = document.getElementById('categoryFilter');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const filesBody = document.getElementById('filesBody');
+    const toastEl = document.getElementById('toast');
+
+    let selectedFile = null;
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.style.display = 'block';
+      clearTimeout(toastEl._timer);
+      toastEl._timer = setTimeout(() => {
+        toastEl.style.display = 'none';
+      }, 3200);
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(1024));
+      return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function setSelectedFile(file) {
+      selectedFile = file;
+      if (file) {
+        dropLabel.innerHTML = `Selected: <strong>${escapeHtml(file.name)}</strong> (${formatBytes(file.size)})`;
+        uploadBtn.disabled = false;
+      } else {
+        dropLabel.innerHTML = 'Drag &amp; drop a file here, or <strong>click to browse</strong>';
+        uploadBtn.disabled = true;
+      }
+    }
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files.length) setSelectedFile(e.target.files[0]);
+    });
+
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) setSelectedFile(e.dataTransfer.files[0]);
+    });
+
+    async function loadHealth() {
+      try {
+        const res = await fetch('/api/health');
+        const data = await res.json();
+        document.getElementById('instanceName').textContent = data.instance || '-';
+        document.getElementById('bucketName').textContent = data.gcsBucket || '-';
+        const dot = document.getElementById('healthDot');
+        const txt = document.getElementById('healthText');
+        if (data.status === 'ok') {
+          dot.className = 'dot ok';
+          txt.textContent = 'Healthy (GCS + Atlas)';
+        } else {
+          dot.className = 'dot degraded';
+          txt.textContent = `Degraded (Mongo: ${data.mongodb})`;
+        }
+      } catch {
+        document.getElementById('healthText').textContent = 'Offline';
+      }
+    }
+
+    async function loadStats() {
+      try {
+        const res = await fetch('/api/stats');
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById('statFiles').textContent = data.totalFiles ?? 0;
+        document.getElementById('statBytes').textContent = formatBytes(data.totalBytes || 0);
+        document.getElementById('statDownloads').textContent = data.totalDownloads ?? 0;
+      } catch { /* ignore */ }
+    }
+
+    async function loadFiles() {
+      const params = new URLSearchParams();
+      if (searchInput.value.trim()) params.set('search', searchInput.value.trim());
+      if (categoryFilter.value !== 'all') params.set('category', categoryFilter.value);
+
+      try {
+        const res = await fetch(`/api/files?${params.toString()}`);
+        const data = await res.json();
+        if (!res.ok) {
+          filesBody.innerHTML = `<tr><td colspan="8" class="empty">${escapeHtml(data.error || 'Failed to load files')}</td></tr>`;
+          return;
+        }
+        if (!data.files.length) {
+          filesBody.innerHTML = '<tr><td colspan="8" class="empty">No files found. Upload one above!</td></tr>';
+          return;
+        }
+
+        filesBody.innerHTML = data.files.map((f) => `
+          <tr>
+            <td><strong>${escapeHtml(f.originalName)}</strong></td>
+            <td>${escapeHtml(f.folder || 'root')}</td>
+            <td><span class="cat-pill">${escapeHtml(f.category || 'other')}</span></td>
+            <td>${formatBytes(f.sizeBytes)}</td>
+            <td>${escapeHtml(f.ownerId || '-')}</td>
+            <td>${f.downloadCount ?? 0}</td>
+            <td>${new Date(f.uploadedAt).toLocaleString()}</td>
+            <td>
+              <div class="actions">
+                <a href="/api/files/${encodeURIComponent(f.fileId)}/download"><button class="btn-ghost" type="button">Download</button></a>
+                <button class="btn-danger" type="button" onclick="deleteFile('${escapeHtml(f.fileId)}')">Delete</button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        filesBody.innerHTML = `<tr><td colspan="8" class="empty">Error: ${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    async function deleteFile(fileId) {
+      if (!confirm('Delete this file from GCS and MongoDB Atlas?')) return;
+      try {
+        const res = await fetch(`/api/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Delete failed');
+        showToast('File deleted.');
+        await Promise.all([loadFiles(), loadStats()]);
+      } catch (err) {
+        showToast(`Error: ${err.message}`);
+      }
+    }
+
+    uploadBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+      uploadBtn.disabled = true;
+      uploadBtn.textContent = 'Uploading...';
+
+      try {
+        const form = new FormData();
+        form.append('file', selectedFile);
+        form.append('folder', folderInput.value.trim() || 'root');
+        form.append('ownerId', ownerInput.value.trim() || 'anonymous');
+
+        const res = await fetch('/api/files/upload', { method: 'POST', body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Upload failed');
+
+        showToast(`Uploaded ${data.file.originalName}`);
+        setSelectedFile(null);
+        fileInput.value = '';
+        await Promise.all([loadFiles(), loadStats()]);
+      } catch (err) {
+        showToast(`Upload failed: ${err.message}`);
+      } finally {
+        uploadBtn.textContent = 'Upload to GCS';
+        uploadBtn.disabled = !selectedFile;
+      }
+    });
+
+    searchInput.addEventListener('input', () => {
+      clearTimeout(searchInput._t);
+      searchInput._t = setTimeout(loadFiles, 250);
+    });
+    categoryFilter.addEventListener('change', loadFiles);
+    refreshBtn.addEventListener('click', () => {
+      loadHealth();
+      loadStats();
+      loadFiles();
+    });
+
+    loadHealth();
+    loadStats();
+    loadFiles();
+  </script>
+</body>
+</html>

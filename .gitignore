@@ -1,0 +1,13 @@
+.env
+.env.*
+*service-account*.json
+*credentials*.json
+*.pem
+*.key
+node_modules/
+vendor/
+venv/
+__pycache__/
+dist/
+build/
+.DS_Store

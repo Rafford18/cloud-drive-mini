@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Cloud Drive Mini</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body class="bg-gray-100 min-h-screen font-sans">
+
+  <!-- Header -->
+  <header class="bg-blue-600 text-white shadow-md">
+    <div class="max-w-4xl mx-auto px-6 py-4 flex items-center gap-3">
+      <i class="fa-solid fa-cloud text-2xl"></i>
+      <h1 class="text-2xl font-bold tracking-tight">Cloud Drive Mini</h1>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-6 py-8 space-y-8">
+
+    <!-- Server Info Card -->
+    <div class="bg-white rounded-2xl shadow p-5 flex items-center gap-4 border-l-4 border-blue-500">
+      <div class="bg-blue-100 p-3 rounded-full">
+        <i class="fa-solid fa-server text-blue-600 text-xl"></i>
+      </div>
+      <div>
+        <p class="text-sm text-gray-500 font-medium uppercase tracking-wide">Instance yang melayani request ini</p>
+        <p class="text-lg font-bold text-gray-800" id="hostname">Memuat...</p>
+        <p class="text-sm text-gray-500">Bucket: <span id="bucket" class="font-medium text-blue-600">—</span></p>
+      </div>
+    </div>
+
+    <!-- Upload Form -->
+    <div class="bg-white rounded-2xl shadow p-6">
+      <h2 class="text-lg font-semibold text-gray-700 mb-4 flex items-center gap-2">
+        <i class="fa-solid fa-upload text-blue-500"></i> Upload Berkas
+      </h2>
+      <form id="uploadForm" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">Judul / Keterangan</label>
+          <input
+            type="text"
+            id="title"
+            placeholder="Contoh: Laporan Bulanan"
+            required
+            class="w-full border border-gray-300 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-blue-400 outline-none"
+          />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-600 mb-1">File (maks. 10 MB)</label>
+          <input
+            type="file"
+            id="fileInput"
+            required
+            class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+          />
+        </div>
+        <button
+          type="submit"
+          id="submitBtn"
+          class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg transition flex items-center justify-center gap-2"
+        >
+          <i class="fa-solid fa-cloud-arrow-up"></i>
+          <span id="submitLabel">Upload</span>
+        </button>
+        <div id="uploadMsg" class="hidden text-sm text-center rounded-lg py-2 px-4"></div>
+      </form>
+    </div>
+
+    <!-- File List -->
+    <div class="bg-white rounded-2xl shadow p-6">
+      <h2 class="text-lg font-semibold text-gray-700 mb-4 flex items-center gap-2">
+        <i class="fa-solid fa-folder-open text-blue-500"></i> Berkas Tersimpan
+      </h2>
+      <div id="fileList" class="space-y-3">
+        <p class="text-gray-400 text-sm text-center py-6">Memuat daftar berkas...</p>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    // ── Fetch server info ──────────────────────────────────────
+    async function loadServerInfo() {
+      try {
+        const res = await fetch('/api/server-info');
+        const data = await res.json();
+        document.getElementById('hostname').textContent = data.hostname;
+        document.getElementById('bucket').textContent = data.bucket;
+      } catch {
+        document.getElementById('hostname').textContent = 'Tidak dapat memuat info server';
+      }
+    }
+
+    // ── Fetch file list ────────────────────────────────────────
+    async function loadFiles() {
+      const container = document.getElementById('fileList');
+      try {
+        const res = await fetch('/api/files');
+        const files = await res.json();
+
+        if (files.length === 0) {
+          container.innerHTML = '<p class="text-gray-400 text-sm text-center py-6">Belum ada berkas yang diunggah.</p>';
+          return;
+        }
+
+        container.innerHTML = files.map(file => `
+          <div class="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 gap-3" id="file-${file._id}">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="bg-blue-100 p-2 rounded-lg flex-shrink-0">
+                <i class="fa-solid fa-file text-blue-500"></i>
+              </div>
+              <div class="min-w-0">
+                <p class="font-semibold text-gray-800 text-sm truncate">${escHtml(file.title)}</p>
+                <p class="text-xs text-gray-500 truncate">${escHtml(file.originalName)}</p>
+                <p class="text-xs text-gray-400">${file.sizeKB} KB &bull; VM: <span class="font-medium text-blue-500">${escHtml(file.uploadedByVM)}</span> &bull; ${new Date(file.uploadedAt).toLocaleString('id-ID')}</p>
+              </div>
+            </div>
+            <div class="flex gap-2 flex-shrink-0">
+              <a href="${escHtml(file.url)}" target="_blank"
+                class="text-xs bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i> Buka
+              </a>
+              <button onclick="deleteFile('${file._id}')"
+                class="text-xs bg-red-50 hover:bg-red-100 text-red-600 font-semibold px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                <i class="fa-solid fa-trash"></i> Hapus
+              </button>
+            </div>
+          </div>
+        `).join('');
+      } catch {
+        container.innerHTML = '<p class="text-red-400 text-sm text-center py-6">Gagal memuat daftar berkas.</p>';
+      }
+    }
+
+    // ── Upload ─────────────────────────────────────────────────
+    document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('submitBtn');
+      const label = document.getElementById('submitLabel');
+      const msg = document.getElementById('uploadMsg');
+
+      const title = document.getElementById('title').value.trim();
+      const file = document.getElementById('fileInput').files[0];
+
+      if (!file) return;
+
+      const formData = new FormData();
+      formData.append('title', title);
+      formData.append('file', file);
+
+      btn.disabled = true;
+      label.textContent = 'Mengunggah...';
+      msg.className = 'hidden';
+
+      try {
+        const res = await fetch('/api/upload', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Upload gagal');
+
+        msg.textContent = '✅ Berkas berhasil diunggah!';
+        msg.className = 'block text-sm text-center rounded-lg py-2 px-4 bg-green-50 text-green-700';
+        document.getElementById('uploadForm').reset();
+        await loadFiles();
+      } catch (err) {
+        msg.textContent = '❌ ' + err.message;
+        msg.className = 'block text-sm text-center rounded-lg py-2 px-4 bg-red-50 text-red-700';
+      } finally {
+        btn.disabled = false;
+        label.textContent = 'Upload';
+      }
+    });
+
+    // ── Delete ─────────────────────────────────────────────────
+    async function deleteFile(id) {
+      if (!confirm('Hapus berkas ini?')) return;
+      try {
+        const res = await fetch(`/api/files/${id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Gagal menghapus berkas');
+        document.getElementById(`file-${id}`)?.remove();
+        await loadFiles();
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    }
+
+    // ── Escape HTML ────────────────────────────────────────────
+    function escHtml(str) {
+      return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // ── Init ───────────────────────────────────────────────────
+    loadServerInfo();
+    loadFiles();
+  </script>
+</body>
+</html>
+
